@@ -109,7 +109,8 @@ function setVerdict(v) {
   els.verdictFoot.hidden = !v.foot;
   els.stripLabel.textContent = v.label;
   // "anyway" only when nothing points at AI: detector says human-typical
-  // (or is unavailable) AND the phrase scan came up empty.
+  // AND the phrase scan came up empty. No tier = no verdict (detector
+  // offline) — leave the default button label alone.
   if (v.tier) els.rewriteBtn.textContent =
     v.tier === 'low' && !state.matches.length ? 'Rewrite anyway →' : 'Rewrite as neutral →';
 }
@@ -148,22 +149,17 @@ function detectorVerdict(r) {
   };
 }
 
-// Used only when no wikidetect server is reachable: verdict from the phrase
-// scan alone, at the density tiers the design shipped with.
-function heuristicVerdict(errNote) {
-  const density = state.matches.length / state.words * 100;
-  const level =
-    !state.matches.length ? { tier: 'low', label: 'No tells found', desc: 'None of the usual linguistic markers of AI-generated writing were detected. You can still rewrite it in a stricter encyclopaedic register.' } :
-    density < 2.5 ? { tier: 'info', label: 'Mostly clean', desc: 'A few flagged phrases, at a rate consistent with ordinary human editing.' } :
-    density < 6 ? { tier: 'mid', label: 'Some AI tells', desc: 'A noticeable rate of puffery and filler phrasing typical of AI drafts.' } :
-    { tier: 'high', label: 'Strong AI signature', desc: 'A high density of promotional and formulaic phrasing strongly associated with AI drafts.' };
+// No wikidetect server means no verdict, full stop. The phrase scan is a
+// display aid, not a detector — modern AI drafts routinely carry zero tells,
+// so a verdict derived from tell density reads "clean" exactly when it
+// shouldn't. Say so instead of guessing.
+function unavailableVerdict(errNote) {
   return {
-    tier: level.tier,
-    color: TIER_COLOR[level.tier],
-    badge: String(state.matches.length),
-    label: level.label,
-    desc: `${level.desc} ${flaggedIn()}`,
-    foot: `ML detector unavailable (${errNote}) — this verdict comes from the phrase scan alone.`,
+    color: PENDING,
+    badge: '?',
+    label: 'Detector offline — no verdict',
+    desc: `This draft has NOT been scored. The highlighting below only marks stance phrasing (${flaggedIn()}); AI text often contains none of it, so an empty scan means nothing about authorship.`,
+    foot: `ML detector unreachable (${errNote}). Start it with: cd ml && uv run wikidetect serve — or check WIKIDETECT_URL on the web server.`,
   };
 }
 
@@ -197,7 +193,7 @@ async function onAnalyze() {
   } catch (e) {
     if (id !== analyzeId) return;
     console.error('Detection failed:', e);
-    verdict = heuristicVerdict(e.message);
+    verdict = unavailableVerdict(e.message);
   }
   setVerdict(verdict);
 }

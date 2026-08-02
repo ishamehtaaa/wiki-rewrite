@@ -8,8 +8,8 @@
 #
 # The detector image bakes in the desklib weights (~1.7 GB download on the
 # first build); at runtime it needs ~30s to load the model before /health
-# comes up. The app works immediately and falls back to the phrase-scan
-# verdict until the detector is ready.
+# comes up. The app works immediately but shows "Detector offline — no
+# verdict" until the detector is ready.
 set -eu
 cd "$(dirname "$0")"
 
