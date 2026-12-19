@@ -118,8 +118,6 @@ async def harvest_exemplars(
                 print(f"    {h['key']}: {', '.join(h['hits'])}")
             return False
         if scorer:
-            from .detect import verdict_for
-
             p = scorer.score(text)
             verdict = verdict_for(p, calibration)["verdict"]
             if verdict != "human-typical":
