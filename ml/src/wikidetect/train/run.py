@@ -25,6 +25,7 @@ import torch
 from torch.utils.data import DataLoader
 
 from .. import config
+from ..calibrate import mann_whitney
 from .dataset import CorpusDataset, collate
 
 EFFECTIVE_BATCH = 16
@@ -41,10 +42,7 @@ def _val_auroc(model, loader, device) -> float:
             labels.extend(y.tolist())
     ai = [s for s, l in zip(scores, labels) if l == 1.0]
     human = [s for s, l in zip(scores, labels) if l == 0.0]
-    if not ai or not human:
-        return 0.0
-    wins = sum(sum(1 if a > h else 0.5 if a == h else 0 for h in human) for a in ai)
-    return wins / (len(ai) * len(human))
+    return mann_whitney(ai, human) if ai and human else 0.0
 
 
 def train(name: str, corpus_version: str = "v1", epochs: int = 3, lr: float = 2e-4,

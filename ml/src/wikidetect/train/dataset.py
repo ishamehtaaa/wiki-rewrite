@@ -3,7 +3,7 @@
 import torch
 from torch.utils.data import Dataset
 
-from .. import config, corpus
+from .. import corpus
 
 
 class CorpusDataset(Dataset):

@@ -34,18 +34,24 @@ def load_labeled_dir(samples_dir: Path) -> list[Sample]:
     return rows
 
 
-def auroc(rows: list[Sample]) -> float:
-    """Probability a random AI sample outranks a random human one."""
-    ai = [r.p for r in rows if r.label == "ai"]
-    human = [r.p for r in rows if r.label == "human"]
+def mann_whitney(ai: list[float], human: list[float]) -> float:
+    """Probability a random AI score outranks a random human one."""
     wins = sum(sum(1 if a > h else 0.5 if a == h else 0 for h in human) for a in ai)
     return wins / (len(ai) * len(human))
 
 
+def auroc(rows: list[Sample]) -> float:
+    return mann_whitney([r.p for r in rows if r.label == "ai"], [r.p for r in rows if r.label == "human"])
+
+
+def _label_counts(rows: list[Sample]) -> tuple[int, int]:
+    n_ai = sum(r.label == "ai" for r in rows)
+    return n_ai, len(rows) - n_ai
+
+
 def best_balanced_threshold(rows: list[Sample]) -> tuple[float, float]:
     ps = sorted({r.p for r in rows})
-    n_ai = sum(r.label == "ai" for r in rows)
-    n_human = len(rows) - n_ai
+    n_ai, n_human = _label_counts(rows)
     best_t, best_bal = 0.5, 0.0
     for lo, hi in zip(ps, ps[1:]):
         t = (lo + hi) / 2
@@ -59,8 +65,7 @@ def best_balanced_threshold(rows: list[Sample]) -> tuple[float, float]:
 
 
 def operating_points(rows: list[Sample]) -> list[dict]:
-    n_ai = sum(r.label == "ai" for r in rows)
-    n_human = len(rows) - n_ai
+    n_ai, n_human = _label_counts(rows)
     return [
         {
             "t": t,
@@ -77,9 +82,8 @@ def score_samples(rows: list[Sample], scorer, cache: ScoreCache | None = None):
         r.p = p
 
 
-def calibrate(rows: list[Sample], name: str, model_id: str, corpus_version: str) -> dict:
-    n_ai = sum(r.label == "ai" for r in rows)
-    n_human = len(rows) - n_ai
+def calibrate(rows: list[Sample], model_id: str, corpus_version: str) -> dict:
+    n_ai, n_human = _label_counts(rows)
     best_t, best_bal = best_balanced_threshold(rows)
     return {
         "model_id": model_id,

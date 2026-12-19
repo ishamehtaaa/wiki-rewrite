@@ -28,7 +28,7 @@ def cmd_calibrate(args):
     print(f"scoring {len(rows)} samples with {args.model}...", file=sys.stderr)
     scorer = Scorer(args.model)
     score_samples(rows, scorer, ScoreCache())
-    entry = calibrate(rows, args.model, scorer.model_id, args.corpus_version)
+    entry = calibrate(rows, scorer.model_id, args.corpus_version)
     print(f"\nmodel: {args.model}")
     print(report(rows, entry))
     write_thresholds(args.model, entry)
