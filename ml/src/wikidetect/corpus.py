@@ -25,9 +25,12 @@ import asyncio
 import json
 import random
 import re
+from collections import Counter
 from datetime import date
 
 from . import config
+from .cache import text_hash
+from .calibrate import load_labeled_dir
 from .wiki import (
     WikiClient,
     article_url,
@@ -74,8 +77,6 @@ def load_blocklist() -> set[str]:
 
 
 def store_text(text: str) -> str:
-    from .cache import text_hash
-
     h = text_hash(text)
     config.CORPUS_TEXTS.mkdir(parents=True, exist_ok=True)
     (config.CORPUS_TEXTS / f"{h}.txt").write_text(text)
@@ -84,6 +85,10 @@ def store_text(text: str) -> str:
 
 def text_of(row: dict) -> str:
     return (config.CORPUS_TEXTS / f"{row['sha256']}.txt").read_text()
+
+
+def _sample_text(region_wt: str) -> str:
+    return trim_to_sentence(strip_wikitext(region_wt), config.SAMPLE_MAX_CHARS, config.SAMPLE_MIN_CHARS)
 
 
 def _usable(text: str) -> bool:
@@ -119,28 +124,22 @@ def backfill_v0():
     """Manifest the legacy detector/samples corpus as v0. These 57 files are
     the historical benchmark — they stay test-only forever (leakage guard:
     nothing that calibrated the original detector may train its successor)."""
-    from .cache import text_hash
-
-    samples = config.ML / "corpus-v0"
-    rows = []
-    for label in ("ai", "human"):
-        for f in sorted((samples / label).glob("*.txt")):
-            text = f.read_text().strip()
-            rows.append(
-                {
-                    "id": f"v0/{label}/{f.stem}",
-                    "label": label,
-                    "title": None,  # legacy files kept only slugs
-                    "revid": None,
-                    "region": "legacy",
-                    "sha256": store_text(text),
-                    "chars": len(text),
-                    "source": "legacy detector/samples",
-                    "extractor_version": 0,
-                    "fetched_at": date.today().isoformat(),
-                    "split": "test",
-                }
-            )
+    rows = [
+        {
+            "id": "v0/" + s.file.removesuffix(".txt"),
+            "label": s.label,
+            "title": None,  # legacy files kept only slugs
+            "revid": None,
+            "region": "legacy",
+            "sha256": store_text(s.text),
+            "chars": len(s.text),
+            "source": "legacy detector/samples",
+            "extractor_version": 0,
+            "fetched_at": date.today().isoformat(),
+            "split": "test",
+        }
+        for s in load_labeled_dir(config.ML / "corpus-v0")
+    ]
     save_manifest("v0", rows)
     print(f"corpus-v0: {len(rows)} rows (all split=test) -> {manifest_path('v0')}")
 
@@ -156,7 +155,7 @@ async def _harvest_positive(client: WikiClient, title: str, source: str) -> dict
     region_wt, whole = extract_tag_region(wt, "ai")
     if whole and not await client.created_in_ai_era(title):
         return None  # pre-AI-era page with a top tag: mixed authorship
-    text = trim_to_sentence(strip_wikitext(region_wt), config.SAMPLE_MAX_CHARS, config.SAMPLE_MIN_CHARS)
+    text = _sample_text(region_wt)
     if not _usable(text):
         return None
     return _row(
@@ -172,7 +171,7 @@ async def _harvest_negative(client: WikiClient, title: str, stratum: str) -> dic
     if not is_article(wt):
         return None
     lead, _ = extract_tag_region(wt, "human")
-    text = trim_to_sentence(strip_wikitext(lead), config.SAMPLE_MAX_CHARS, config.SAMPLE_MIN_CHARS)
+    text = _sample_text(lead)
     if not _usable(text):
         return None
     return _row(
@@ -278,9 +277,7 @@ async def harvest(version: str = "v1", months: int = 0, negatives_per_positive: 
     await fill("fa", fa, quotas["fa"] + shortfall)
 
     await client.aclose()
-    counts = {}
-    for r in rows:
-        counts[r["label"]] = counts.get(r["label"], 0) + 1
+    counts = dict(Counter(r["label"] for r in rows))
     print(f"corpus-{version}: {counts} -> {manifest_path(version)}")
 
 
@@ -288,8 +285,6 @@ async def harvest(version: str = "v1", months: int = 0, negatives_per_positive: 
 
 async def fetch(version: str = "v1"):
     """Re-fetch every manifest row's pinned revid and verify hashes."""
-    from .cache import text_hash
-
     client = WikiClient()
     rows = load_manifest(version)
     missing = [r for r in rows if not (config.CORPUS_TEXTS / f"{r['sha256']}.txt").exists()]
@@ -306,7 +301,7 @@ async def fetch(version: str = "v1"):
             bad += 1
             continue
         region_wt, _ = extract_tag_region(wt, "ai" if r["label"] == "ai" else "human")
-        text = trim_to_sentence(strip_wikitext(region_wt), config.SAMPLE_MAX_CHARS, config.SAMPLE_MIN_CHARS)
+        text = _sample_text(region_wt)
         if text_hash(text) != r["sha256"]:
             print(f"  ! {r['id']}: hash mismatch (extractor changed?)")
             bad += 1
@@ -351,7 +346,5 @@ def assign_splits(version: str = "v1", seed: int = 7, ratios=(0.8, 0.1, 0.1)):
                 r["split"] = split
 
     save_manifest(version, rows)
-    counts: dict[str, int] = {}
-    for r in rows:
-        counts[f"{r['label']}/{r['split']}"] = counts.get(f"{r['label']}/{r['split']}", 0) + 1
+    counts = Counter(f"{r['label']}/{r['split']}" for r in rows)
     print(f"corpus-{version} splits: {json.dumps(counts, indent=2)}")
