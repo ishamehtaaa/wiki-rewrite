@@ -1,7 +1,8 @@
 """Harvest known-good, HUMAN-written Wikipedia prose into
-artifacts/exemplars.json, which the rewriter prompt (web/rules.js) embeds as
-register calibration. Like every prompt change, a regenerated exemplars.json
-must be validated with `npm run evals` before committing.
+the website's src/wiki/exemplars.json, which the rewriter prompt
+(src/wiki/rules.ts) embeds as register calibration. Like every prompt change,
+a regenerated exemplars.json must be validated with `npm run wiki:evals`
+(in the website) before committing.
 
     wikidetect exemplars "Caesium" "Thylacine"
     wikidetect exemplars --from "Wikipedia:Featured articles" --count 3
@@ -9,7 +10,7 @@ must be validated with `npm run evals` before committing.
 
 Candidates are filtered three ways:
   - length: a lead trimmed to a sentence inside [MIN, MAX] chars
-  - stance: excerpts containing the shared/stance.json vocabulary the evals
+  - stance: excerpts containing the stance.json vocabulary the evals
     ban are skipped — an exemplar that models stance teaches the wrong thing
   - detector: the excerpt must score human-typical on the calibrated
     detector (the old Node harvester couldn't do this)
@@ -163,4 +164,4 @@ async def harvest_exemplars(
     print(f"\n{len(entries)} exemplar(s) in {config.EXEMPLARS}")
     if len(entries) > config.EXEMPLAR_RECOMMENDED_MAX:
         print(f"⚠ more than {config.EXEMPLAR_RECOMMENDED_MAX} exemplars mostly pads the prompt — keep the few whose register you most want")
-    print("Now validate the prompt change: npm run evals -- --fresh")
+    print("Now validate the prompt change, in the website: npm run wiki:evals -- --fresh")

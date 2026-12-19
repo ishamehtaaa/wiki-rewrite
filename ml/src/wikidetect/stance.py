@@ -1,5 +1,5 @@
-"""Python view of shared/stance.json — the same vocabulary the Node eval
-harness compiles (web/lib/stance.js). Data is shared; the ~15 lines of
+"""Python view of the website's src/wiki/stance.json — the same vocabulary
+its eval harness compiles (src/wiki/stance.ts). Data is shared; the ~15 lines of
 compile logic are duplicated per language by design (no cross-language
 imports)."""
 
@@ -12,7 +12,7 @@ _QUOTE_RE = re.compile(r"[“\"][^“”\"]*[”\"]")
 
 
 def _compile():
-    raw = json.loads((config.REPO / "shared" / "stance.json").read_text())
+    raw = json.loads(config.STANCE.read_text())
     cats = []
     for cat in raw["categories"]:
         if "terms" in cat:

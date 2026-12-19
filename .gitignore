@@ -1,11 +1,6 @@
 .env
-node_modules/
 *.log
 .DS_Store
-
-# eval harness caches (web/evals)
-web/evals/.cache.json
-web/evals/.last-run.json
 
 # Node↔Python contract layer: sweeps are bulk, regenerable outputs
 artifacts/sweeps/

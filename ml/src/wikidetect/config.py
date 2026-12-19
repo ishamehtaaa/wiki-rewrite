@@ -20,7 +20,11 @@ CACHE_DB = DATA / "cache" / "scores.sqlite"
 MANIFESTS = ML / "manifests"             # committed: corpus manifests + blocklist
 RUNS = ML / "artifacts" / "runs"         # gitignored: training runs
 THRESHOLDS = ARTIFACTS / "thresholds.json"
-EXEMPLARS = ARTIFACTS / "exemplars.json"
+# The rewriter (its prompts, evals and stance vocabulary) lives in the website
+# repo, beside this one; WEBSITE_ROOT overrides.
+WEBSITE = Path(os.environ.get("WEBSITE_ROOT", REPO.parent / "website"))
+EXEMPLARS = WEBSITE / "src" / "wiki" / "exemplars.json"
+STANCE = WEBSITE / "src" / "wiki" / "stance.json"
 
 # --- date cutoffs (the two distinct concepts, one definition each) ----------
 # An article CREATED on/after this date whose whole body is tagged

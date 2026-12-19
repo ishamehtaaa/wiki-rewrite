@@ -142,7 +142,7 @@ def main():
     p.add_argument("--model", default=config.DEFAULT_MODEL)
     p.set_defaults(fn=cmd_sweep)
 
-    p = sub.add_parser("exemplars", help="harvest human-written register exemplars into artifacts/exemplars.json")
+    p = sub.add_parser("exemplars", help="harvest human-written register exemplars into the website's src/wiki/exemplars.json")
     p.add_argument("titles", nargs="*", help="article titles or URLs")
     p.add_argument("--from", dest="from_list", help="Featured/Good articles list URL or Category: title")
     p.add_argument("--count", type=int, default=3)

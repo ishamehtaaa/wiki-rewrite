@@ -1,30 +1,30 @@
-# Neutralizer
+# wikidetect
 
-Two halves of one loop for Wikipedia AI cleanup:
+The AI detector for Wikipedia cleanup: a Python package that finds AI text
+on Wikipedia, with benchmark-calibrated scoring (desklib DeBERTa-v3-large,
+local Apple-GPU), category-wide triage sweeps, a reproducible labeled
+corpus, and a LoRA training pipeline to eventually beat the frozen baseline.
 
-- **`web/` — the rewriter.** A small local web app: paste an AI-written or
-  promotional draft and it streams a consolidated neutral rewrite from Claude
-  in two passes (rewrite, then a critic review against the same neutrality
-  test). Output is typically half to two-thirds the input length.
-- **`ml/` — the detector (`wikidetect`).** A Python package that finds AI
-  text on Wikipedia: benchmark-calibrated scoring (desklib DeBERTa-v3-large,
-  local Apple-GPU), category-wide triage sweeps, a reproducible labeled
-  corpus, and a LoRA training pipeline to eventually beat the frozen
-  baseline.
+The rewriter that uses it lives in the **website** repo (`/wiki` on
+ishamehta.ca, behind its login): the prompts, the two-pass pipeline, the
+evals and the stance vocabulary are all in `../website/src/wiki/`. In
+production this repo only builds the `detector` service (`Dockerfile.ml`),
+which the website calls on the private network.
 
-They meet in `artifacts/` — JSON contracts the two sides read and write:
+The two repos meet in a few files, which this package reads and writes in
+the website checkout beside it (`WEBSITE_ROOT` overrides):
 
 ```
-ml sweep ──► ranked findings (full text + revid)
-                │  npm run promote  (human triage)
+ml sweep ──► artifacts/sweeps/*.jsonl  (ranked findings: full text + revid)
+                │  npm run wiki:promote  (in the website; human triage)
                 ▼
-        web/evals/cases/*.json ──► failing case? fix rules.js BY PRINCIPLE
-                │                   (or grow shared/stance.json — that
-                ▼                    tightens assertions, never the prompt)
-        npm run evals  ── assertions + critic + detector p(AI) gate
+        src/wiki/evals/cases/*.json ──► failing case? fix rules.ts BY PRINCIPLE
+                │                         (or grow stance.json — that tightens
+                ▼                          assertions, never the prompt)
+        npm run wiki:evals  ── assertions + critic + detector p(AI) gate
                 ▲
-ml exemplars ──► artifacts/exemplars.json (register calibration in the
-                 prompt; every regeneration is a prompt change — evals gate it)
+ml exemplars ──► src/wiki/exemplars.json (register calibration in the prompt;
+                 every regeneration is a prompt change — evals gate it)
 ```
 
 Nothing in the loop ever appends detector findings to prompt vocabulary:
@@ -33,78 +33,32 @@ patches.
 
 ## Setup
 
-```bash
-cp .env.example .env        # add your ANTHROPIC_API_KEY (console.anthropic.com)
-cd web && npm install && npm start        # http://localhost:2000
-```
-
-Detector side (one-time; needs [uv](https://docs.astral.sh/uv/)):
+Needs [uv](https://docs.astral.sh/uv/):
 
 ```bash
 cd ml && uv sync                          # torch/transformers env
 uv run wikidetect calibrate               # reproduce the benchmark numbers
+uv run wikidetect serve                   # for the website's /wiki and its evals
 ```
 
-## The rewriter (`web/`)
-
-Everything that defines "neutral" lives in `web/rules.js`: the neutrality
-test (one principle plus example conversions — deliberately not a term
-list) and the prompts for both passes. The two-pass pipeline itself is
-`web/lib/pipeline.js`, shared verbatim by the browser app and the evals.
-
-The stance vocabulary lives in `shared/stance.json` — pure assertion data
-for the evals (compiled by `web/lib/stance.js` and `ml`'s `stance.py`),
-never prompt material.
-
-### Evals
-
-Cases are JSON files in `web/evals/cases/`, one failure mode each, with
-provenance when promoted from a sweep. Pipeline outputs are cached by a
-hash of (model + prompts + input): tightening an assertion re-checks for
-free; any prompt or exemplar change re-runs automatically.
-
-```bash
-npm run evals                 # all cases
-npm run evals -- drama        # cases whose name matches
-npm run evals -- --failed     # only last run's failures
-npm run evals -- --fresh      # bypass the output cache
-npm run evals -- --detector   # require the detector gate (see below)
-```
-
-When a `wikidetect serve` instance is up, every final output is also scored
-by the detector: the rewriter's output should not read as AI to the very
-detector that finds cleanup candidates. Currently a warning, not a failure
-(the detector is calibrated on article leads, not condensed rewrites);
-tighten per-case with `maxPAI`.
-
-### The loop: sweep → promote → case → fix
-
-```bash
-cd ml && uv run wikidetect sweep --category "Category:Articles containing suspected AI-generated texts from November 2025"
-cd ../web && npm run promote -- --sweep=../artifacts/sweeps/<slug>.jsonl --title="Worst Article"
-# fill in mustKeep + notes in the new case file, then
-npm run evals -- <case-name>
-```
-
-A case that passes immediately is a regression guard — commit it. A case
-that fails has exposed a prompt weakness: fix `rules.js` by principle, get
-the full suite green, and commit the case and the fix together.
+Or run it in Docker: `docker compose -f docker-compose.dev.yml up --build`.
 
 ### Register exemplars
 
-Known-good human prose is embedded in the prompt as register calibration
-(`artifacts/exemplars.json`, loaded by `rules.js`). Regenerate with:
+Known-good human prose is embedded in the rewriter's prompt as register
+calibration (the website's `src/wiki/exemplars.json`). Regenerate with:
 
 ```bash
-npm run exemplars -- "Caesium" "Thylacine"
-npm run exemplars -- --from "Wikipedia:Featured articles" --count 3
+cd ml
+uv run wikidetect exemplars "Caesium" "Thylacine"
+uv run wikidetect exemplars --from "Wikipedia:Featured articles" --count 3
 ```
 
 Candidates are stance-filtered, cleanly extracted (no wikitext husks), and
 must score human-typical on the calibrated detector. Exemplars are a prompt
-change like any other: validate with `npm run evals -- --fresh` before
-committing the new JSON. A handful is the sweet spot; the tool warns past
-four.
+change like any other: validate with `npm run wiki:evals -- --fresh` in the
+website before committing the new JSON there. A handful is the sweet spot;
+the tool warns past four.
 
 ## The detector (`ml/`)
 
@@ -182,21 +136,18 @@ the supervised desklib detector holds AUROC 0.87 on corpus-v0.
 ## Repo layout
 
 ```
-shared/stance.json     stance vocabulary (assertion data, both languages)
-artifacts/             Node<->Python contracts: exemplars.json, thresholds.json,
+artifacts/             thresholds.json (calibration, read by the detector),
                        sweeps/ (gitignored bulk)
-web/                   rewriter app + evals (Node, 2 deps)
 ml/                    wikidetect Python package (uv), corpus manifests,
                        corpus-v0 benchmark, training runs
+Dockerfile.ml          the production detector image
 ```
 
 ## Notes
 
-- `.env`, caches, venvs, sweeps, and corpus texts are gitignored; manifests,
-  calibration, exemplars, and eval cases are committed — the state that
-  defines behavior is all in git.
-- Rewrites cost a fraction of a cent (two Sonnet calls); evals are cached.
-  Detection is fully local — nothing leaves your machine after the one-time
+- Caches, venvs, sweeps, and corpus texts are gitignored; manifests and
+  calibration are committed — the state that defines behavior is all in git.
+- Detection is fully local — nothing leaves your machine after the one-time
   model download.
 - Built for local use. If you expose the web app beyond localhost, add
   auth — the proxy will spend your key for anyone who can reach it.
