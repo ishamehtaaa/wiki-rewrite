@@ -3,6 +3,7 @@ its eval harness compiles (src/wiki/stance.ts). Data is shared; the ~15 lines of
 compile logic are duplicated per language by design (no cross-language
 imports)."""
 
+import functools
 import json
 import re
 
@@ -11,7 +12,8 @@ from . import config
 _QUOTE_RE = re.compile(r"[“\"][^“”\"]*[”\"]")
 
 
-def _compile():
+@functools.cache
+def _categories():
     raw = json.loads(config.STANCE.read_text())
     cats = []
     for cat in raw["categories"]:
@@ -25,9 +27,6 @@ def _compile():
     return cats
 
 
-_CATEGORIES = None
-
-
 def without_quotes(s: str) -> str:
     """Kept quotations may contain evaluative language; blank them out so
     only the article's own voice is checked."""
@@ -35,12 +34,9 @@ def without_quotes(s: str) -> str:
 
 
 def stance_hits(text: str) -> list[dict]:
-    global _CATEGORIES
-    if _CATEGORIES is None:
-        _CATEGORIES = _compile()
     prose = without_quotes(text)
     found = []
-    for key, pattern in _CATEGORIES:
+    for key, pattern in _categories():
         hits = sorted(set(pattern.findall(prose)))
         if hits:
             found.append({"key": key, "hits": hits})
