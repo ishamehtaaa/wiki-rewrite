@@ -43,6 +43,12 @@ class DesklibAIDetectionModel(nn.Module):
         pooled = (last_hidden_state * mask).sum(1) / mask.sum(1).clamp(min=1e-9)
         return self.classifier(pooled)
 
+    @classmethod
+    def pretrained(cls) -> "DesklibAIDetectionModel":
+        model = cls(AutoConfig.from_pretrained(DESKLIB_REPO))
+        model.load_state_dict(load_file(hf_hub_download(DESKLIB_REPO, "model.safetensors")))
+        return model
+
 
 class Scorer:
     """score(text) / score_batch(texts) -> p(AI) in [0, 1]."""
@@ -53,9 +59,7 @@ class Scorer:
             self.max_length = config.MODEL_MAX_LENGTH["desklib"]
             self.model_id = f"desklib@v1.01/{self.max_length}"
             self.tokenizer = AutoTokenizer.from_pretrained(DESKLIB_REPO)
-            model = DesklibAIDetectionModel(AutoConfig.from_pretrained(DESKLIB_REPO))
-            model.load_state_dict(load_file(hf_hub_download(DESKLIB_REPO, "model.safetensors")))
-            self.model = model.to(DEVICE).eval()
+            self.model = DesklibAIDetectionModel.pretrained().to(DEVICE).eval()
             self._binary_logit = True
         elif name == "e5":
             repo = "MayZhou/e5-small-lora-ai-generated-detector"
@@ -74,8 +78,7 @@ class Scorer:
             self.max_length = run_cfg.get("max_length", config.MODEL_MAX_LENGTH["desklib"])
             self.model_id = f"{name}/{self.max_length}"
             self.tokenizer = AutoTokenizer.from_pretrained(DESKLIB_REPO)
-            model = DesklibAIDetectionModel(AutoConfig.from_pretrained(DESKLIB_REPO))
-            model.load_state_dict(load_file(hf_hub_download(DESKLIB_REPO, "model.safetensors")))
+            model = DesklibAIDetectionModel.pretrained()
             model.model = PeftModel.from_pretrained(model.model, run_dir / "adapter")
             head = run_dir / "classifier.safetensors"
             if head.exists():
@@ -120,5 +123,4 @@ class Scorer:
                     ps = torch.softmax(self.model(**enc).logits, dim=-1)[:, 1]
             for i, p in zip(idx, ps.tolist()):
                 scores[i] = p
-        out = [scores[i] for i in range(len(texts))]
-        return out
+        return [scores[i] for i in range(len(texts))]
