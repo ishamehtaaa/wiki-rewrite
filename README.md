@@ -149,7 +149,7 @@ Dockerfile.ml          the production detector image
   calibration are committed — the state that defines behavior is all in git.
 - Detection is fully local — nothing leaves your machine after the one-time
   model download.
-- Built for local use. If you expose the web app beyond localhost, add
-  auth — the proxy will spend your key for anyone who can reach it.
+- The detector server has no auth. In production only the website reaches
+  it, over the internal Docker network; don't publish its port.
 - The tool can't confirm whether any claim is true; checking flagged claims
   against sources stays your job.

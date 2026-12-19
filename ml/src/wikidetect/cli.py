@@ -120,7 +120,7 @@ def main():
 
     p = sub.add_parser("calibrate", help="benchmark a model on labeled samples; write thresholds.json")
     p.add_argument("--model", default=config.DEFAULT_MODEL)
-    p.add_argument("--samples", help="dir with ai/ and human/ subdirs (default: legacy detector/samples)")
+    p.add_argument("--samples", help="dir with ai/ and human/ subdirs (default: ml/corpus-v0)")
     p.add_argument("--corpus-version", default="v0")
     p.set_defaults(fn=cmd_calibrate)
 
@@ -153,7 +153,7 @@ def main():
 
     p = sub.add_parser("corpus", help="labeled corpus: manifests, harvesting, splits")
     csub = p.add_subparsers(dest="corpus_cmd", required=True)
-    c = csub.add_parser("backfill-v0", help="manifest the legacy detector/samples as corpus v0 (test-only)")
+    c = csub.add_parser("backfill-v0", help="manifest the corpus-v0 benchmark (the old detector's samples; test-only)")
     c = csub.add_parser("harvest", help="harvest positives from monthly AI-cleanup categories + stratified negatives")
     c.add_argument("--version", default="v1")
     c.add_argument("--months", type=int, default=0, help="how many monthly categories (0 = all)")
