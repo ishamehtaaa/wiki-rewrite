@@ -13,7 +13,7 @@ from datetime import date
 from pathlib import Path
 
 from . import config
-from .cache import ScoreCache
+from .cache import ScoreCache, cached_scores
 
 OPERATING_TS = (0.25, 0.50, 0.75, 0.90, 0.95, 0.99)
 
@@ -73,19 +73,8 @@ def operating_points(rows: list[Sample]) -> list[dict]:
 
 def score_samples(rows: list[Sample], scorer, cache: ScoreCache | None = None):
     """Fill Sample.p, going through the shared score cache."""
-    todo = []
-    for r in rows:
-        p = cache.get(scorer.model_id, r.text) if cache else None
-        if p is None:
-            todo.append(r)
-        else:
-            r.p = p
-    if todo:
-        ps = scorer.score_batch([r.text for r in todo])
-        for r, p in zip(todo, ps):
-            r.p = round(p, 4)
-        if cache:
-            cache.put_many(scorer.model_id, [(r.text, r.p) for r in todo])
+    for r, p in zip(rows, cached_scores(scorer, [r.text for r in rows], cache)):
+        r.p = p
 
 
 def calibrate(rows: list[Sample], name: str, model_id: str, corpus_version: str) -> dict:

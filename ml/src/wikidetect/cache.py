@@ -39,9 +39,6 @@ class ScoreCache:
             ).fetchone()
         return row[0] if row else None
 
-    def put(self, model_id: str, text: str, p: float):
-        self.put_many(model_id, [(text, p)])
-
     def put_many(self, model_id: str, pairs: list[tuple[str, float]]):
         with self._lock:
             self._db.executemany(
@@ -53,3 +50,17 @@ class ScoreCache:
     def close(self):
         with self._lock:
             self._db.close()
+
+
+def cached_scores(scorer, texts: list[str], cache: ScoreCache | None = None) -> list[float]:
+    """p(AI) per text: from the cache where known, otherwise scored in one
+    batch, rounded to 4dp and stored."""
+    ps = [cache.get(scorer.model_id, t) if cache else None for t in texts]
+    todo = [i for i, p in enumerate(ps) if p is None]
+    if todo:
+        fresh = scorer.score_batch([texts[i] for i in todo])
+        for i, p in zip(todo, fresh):
+            ps[i] = round(p, 4)
+        if cache:
+            cache.put_many(scorer.model_id, [(texts[i], ps[i]) for i in todo])
+    return ps

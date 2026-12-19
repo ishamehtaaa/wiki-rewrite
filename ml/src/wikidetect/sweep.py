@@ -17,7 +17,7 @@ import asyncio
 import json
 
 from . import config
-from .cache import ScoreCache
+from .cache import ScoreCache, cached_scores
 from .detect import load_calibration, verdict_for
 from .wiki import (
     WikiClient,
@@ -61,16 +61,7 @@ def _score_record(record: dict, scorer, cache: ScoreCache, calibration) -> dict:
     paras = [p for p in split_paragraphs(text) if word_count(p) >= config.MIN_PARA_WORDS]
     paras = paras[: config.MAX_PARAS] if len(paras) > 1 else []
 
-    texts = [text, *paras]
-    ps: list[float | None] = [cache.get(scorer.model_id, t) for t in texts]
-    todo = [i for i, p in enumerate(ps) if p is None]
-    if todo:
-        fresh = scorer.score_batch([texts[i] for i in todo])
-        for i, p in zip(todo, fresh):
-            ps[i] = round(p, 4)
-        cache.put_many(scorer.model_id, [(texts[i], ps[i]) for i in todo])
-
-    doc_p, *para_ps = ps
+    doc_p, *para_ps = cached_scores(scorer, [text, *paras], cache)
     record["pAI"] = doc_p
     record["verdict"] = verdict_for(doc_p, calibration)["verdict"]
     record["paragraphs"] = sorted(
