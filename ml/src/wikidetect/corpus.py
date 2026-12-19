@@ -32,6 +32,7 @@ from .wiki import (
     WikiClient,
     article_url,
     extract_tag_region,
+    is_article,
     slug,
     strip_wikitext,
     trim_to_sentence,
@@ -150,7 +151,7 @@ async def _harvest_positive(client: WikiClient, title: str, source: str) -> dict
     if re.match(r"^List of ", title, re.I):
         return None
     wt, revid = await client.revision_of(title)
-    if not wt or wt.lstrip().lower().startswith("#redirect"):
+    if not is_article(wt):
         return None
     region_wt, whole = extract_tag_region(wt, "ai")
     if whole and not await client.created_in_ai_era(title):
@@ -168,7 +169,7 @@ async def _harvest_negative(client: WikiClient, title: str, stratum: str) -> dic
     if re.match(r"^List of ", title, re.I):
         return None
     wt, revid = await client.revision_of(title, before=config.HUMAN_CUTOFF)
-    if not wt or wt.lstrip().lower().startswith("#redirect"):
+    if not is_article(wt):
         return None
     lead, _ = extract_tag_region(wt, "human")
     text = trim_to_sentence(strip_wikitext(lead), config.SAMPLE_MAX_CHARS, config.SAMPLE_MIN_CHARS)
@@ -299,12 +300,7 @@ async def fetch(version: str = "v1"):
             print(f"  ! {r['id']}: no revid (legacy row) — cannot re-fetch")
             bad += 1
             continue
-        d = await client.api(
-            action="query", prop="revisions", revids=str(r["revid"]),
-            rvprop="content", rvslots="main",
-        )
-        pages = d["query"].get("pages", {})
-        wt = next(iter(pages.values()), {}).get("revisions", [{}])[0].get("slots", {}).get("main", {}).get("*")
+        wt = await client.wikitext_of_revid(r["revid"])
         if not wt:
             print(f"  ! {r['id']}: revid {r['revid']} gone (deleted?)")
             bad += 1

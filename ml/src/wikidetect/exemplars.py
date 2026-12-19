@@ -33,7 +33,9 @@ from .wiki import (
     WikiClient,
     article_url,
     extract_tag_region,
+    first_page,
     from_url_or_title,
+    is_article,
     strip_wikitext,
     trim_to_sentence,
 )
@@ -60,7 +62,7 @@ async def _lead_of(client: WikiClient, title: str, before: str | None):
     """(clean lead text, revision description) or (None, None)."""
     if before:
         wt, revid = await client.revision_of(title, before)
-        if not wt or wt.lstrip().lower().startswith("#redirect"):
+        if not is_article(wt):
             return None, None
         lead, _ = extract_tag_region(wt, "human")
         return _clean(strip_wikitext(lead)), f"revision {revid} (before {before})"
@@ -68,7 +70,7 @@ async def _lead_of(client: WikiClient, title: str, before: str | None):
         action="query", prop="extracts|revisions", explaintext="1", exintro="1",
         rvprop="ids", titles=title,
     )
-    page = next(iter(d["query"]["pages"].values()))
+    page = first_page(d)
     extract = page.get("extract")
     revid = (page.get("revisions") or [{}])[0].get("revid")
     if not extract:

@@ -24,6 +24,7 @@ from .wiki import (
     article_url,
     extract_tag_region,
     from_url_or_title,
+    is_article,
     slug,
     split_paragraphs,
     strip_wikitext,
@@ -36,7 +37,7 @@ async def _fetch_one(client: WikiClient, title: str) -> dict:
     record = {"title": title, "url": article_url(title)}
     try:
         wt, revid = await client.revision_of(title)
-        if not wt or wt.lstrip().lower().startswith("#redirect"):
+        if not is_article(wt):
             record["skipped"] = "missing or redirect"
             return record
         region, whole = extract_tag_region(wt, "ai")

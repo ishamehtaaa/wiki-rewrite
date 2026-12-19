@@ -70,9 +70,7 @@ class WikiClient:
         )
         if before:
             params["rvstart"] = f"{before}T00:00:00Z"
-        d = await self.api(**params)
-        page = next(iter(d["query"]["pages"].values()))
-        revs = page.get("revisions")
+        revs = first_page(await self.api(**params)).get("revisions")
         if not revs:
             return None, None
         return revs[0]["slots"]["main"].get("*"), revs[0].get("revid")
@@ -84,10 +82,29 @@ class WikiClient:
             action="query", prop="revisions", rvprop="timestamp",
             rvdir="newer", rvlimit="1", titles=title,
         )
-        page = next(iter(d["query"]["pages"].values()))
-        revs = page.get("revisions")
+        revs = first_page(d).get("revisions")
         ts = revs[0]["timestamp"] if revs else None
         return bool(ts and ts >= f"{config.AI_ERA_START}T00:00:00Z")
+
+    async def wikitext_of_revid(self, revid) -> str | None:
+        """Wikitext of one pinned revision, or None if it is gone."""
+        d = await self.api(
+            action="query", prop="revisions", revids=str(revid),
+            rvprop="content", rvslots="main",
+        )
+        pages = d["query"].get("pages", {})
+        page = next(iter(pages.values()), {})
+        return page.get("revisions", [{}])[0].get("slots", {}).get("main", {}).get("*")
+
+
+def first_page(d: dict) -> dict:
+    """The single page of a titles=/revids= query response."""
+    return next(iter(d["query"]["pages"].values()))
+
+
+def is_article(wt: str | None) -> bool:
+    """Wikitext that exists and is not a redirect."""
+    return bool(wt) and not wt.lstrip().lower().startswith("#redirect")
 
 
 def from_url_or_title(s: str) -> str:
