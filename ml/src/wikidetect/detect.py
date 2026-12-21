@@ -8,7 +8,7 @@ that level — honest phrasing, not invented confidence labels.
 import json
 
 from . import config
-from .wiki import split_paragraphs, word_count
+from .wiki import split_paragraphs, strip_citations, word_count
 
 _scorers: dict = {}
 
@@ -42,6 +42,7 @@ def detect_text(text: str, model: str = config.DEFAULT_MODEL) -> dict:
     """The full structured finding the Node side renders."""
     calibration = load_calibration(model)
     scorer = get_scorer(model)
+    text = strip_citations(text)
 
     paragraphs = split_paragraphs(text)
     para_texts = paragraphs if len(paragraphs) > 1 else []

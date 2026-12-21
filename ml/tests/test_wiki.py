@@ -45,3 +45,21 @@ def test_slug():
 def test_from_url_or_title():
     assert wiki.from_url_or_title("https://en.wikipedia.org/wiki/Otto_Hahn#Legacy") == "Otto Hahn"
     assert wiki.from_url_or_title("Otto Hahn") == "Otto Hahn"
+
+
+@pytest.mark.parametrize(
+    "pasted, clean",
+    [
+        ("termed anesthesiologists.[1] Additional staff.[1]", "termed anesthesiologists. Additional staff."),
+        ("It grew.[12][13] Then fell [4].", "It grew. Then fell."),
+        ("As stated.[3]: 23–25 Later.[3]: 7", "As stated. Later."),
+        ("A note.[a] Another.[note 2] And.[nb 1]", "A note. Another. And."),
+        ("Claimed[citation needed] by some[who?] critics.[by whom?]", "Claimed by some critics."),
+        ("Odd.[dubious – discuss] Odd.[failed verification]", "Odd. Odd."),
+        # Brackets that are part of the prose stay.
+        ("He said [the king] was ill [sic].", "He said [the king] was ill [sic]."),
+        ("Lists like [1, 2] and [3–5].", "Lists like [1, 2] and [3–5]."),
+    ],
+)
+def test_strip_citations(pasted, clean):
+    assert wiki.strip_citations(pasted) == clean

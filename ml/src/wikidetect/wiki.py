@@ -189,6 +189,29 @@ def article_url(title: str) -> str:
     return "https://en.wikipedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_"))
 
 
+# Markers a rendered article carries but its wikitext doesn't: footnotes
+# ([1], [12]: 34–36, [a], [note 2]) and inline maintenance tags ([citation
+# needed], [who?], [dubious – discuss]). strip_wikitext drops <ref>s and
+# templates, so the model never saw these in training; text copied off a live
+# page has to lose them too or it's scored out of distribution.
+_CITATION_RE = re.compile(
+    r"[ \t]*\[(?:"
+    r"\d+\](?::\s?\d+(?:\s?[–-]\s?\d+)?)?"  # [1], [1]: 23, [1]: 23–25
+    r"|[a-z]{1,2}\]"  # [a], [bb]
+    r"|(?:note|nb|n)\s?\d+\]"
+    r"|[^\[\]\n]{1,40}?(?:needed|\?)\]"  # [citation needed], [who?], [by whom?]
+    r"|(?:dubious|disputed|failed verification|unreliable source|not in citation given"
+    r"|original research|verification|clarify|irrelevant citation|self-published source)[^\[\]\n]{0,30}\]"
+    r")",
+    re.I,
+)
+
+
+def strip_citations(text: str) -> str:
+    """Rendered-article text with its footnote and maintenance markers removed."""
+    return _CITATION_RE.sub("", text)
+
+
 def split_paragraphs(text: str) -> list[str]:
     return [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
 
